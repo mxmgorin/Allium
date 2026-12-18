@@ -4,8 +4,10 @@ use std::{
 };
 
 use anyhow::{Context, Result};
-use chrono::{Duration, NaiveDate};
+use jiff::SignedDuration;
+use jiff::civil::Date;
 use log::{info, trace};
+use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ToSql, ToSqlOutput, ValueRef};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use rusqlite_migration::{M, Migrations};
 
@@ -22,11 +24,11 @@ pub struct Game {
     pub path: PathBuf,
     pub image: Option<PathBuf>,
     pub play_count: i64,
-    pub play_time: Duration,
+    pub play_time: SignedDuration,
     pub last_played: i64,
     pub core: Option<String>,
     pub rating: Option<u8>,
-    pub release_date: Option<NaiveDate>,
+    pub release_date: Option<Date>,
     pub developer: Option<String>,
     pub publisher: Option<String>,
     pub genres: Vec<String>,
@@ -41,7 +43,7 @@ pub struct NewGame {
     pub image: Option<PathBuf>,
     pub core: Option<String>,
     pub rating: Option<u8>,
-    pub release_date: Option<NaiveDate>,
+    pub release_date: Option<Date>,
     pub developer: Option<String>,
     pub publisher: Option<String>,
     pub genres: Vec<String>,
@@ -280,7 +282,7 @@ ON CONFLICT(path) DO UPDATE SET name = ?, image = ?, core = ?, rating = ?, relea
                 image,
                 game.core,
                 game.rating,
-                game.release_date,
+                game.release_date.map(SqlDate),
                 game.developer,
                 game.publisher,
                 genres,
@@ -288,7 +290,7 @@ ON CONFLICT(path) DO UPDATE SET name = ?, image = ?, core = ?, rating = ?, relea
                 image,
                 game.core,
                 game.rating,
-                game.release_date,
+                game.release_date.map(SqlDate),
                 game.developer,
                 game.publisher,
                 genres,
@@ -497,7 +499,7 @@ ON CONFLICT(path) DO UPDATE SET play_count = play_count + 1;",
                 0,
                 game.core,
                 game.rating,
-                game.release_date
+                game.release_date.map(SqlDate)
             ],
         )?;
 
@@ -509,10 +511,10 @@ ON CONFLICT(path) DO UPDATE SET play_count = play_count + 1;",
     }
 
     /// Increases the play time of a game. Does nothing if the game doesn't exist.
-    pub fn add_play_time(&self, path: &Path, play_time: Duration) -> Result<()> {
+    pub fn add_play_time(&self, path: &Path, play_time: SignedDuration) -> Result<()> {
         self.conn.as_ref().unwrap().execute(
             "UPDATE games SET play_time = play_time + ? WHERE path = ?",
-            params![play_time.num_seconds(), path.display().to_string()],
+            params![play_time.as_secs(), path.display().to_string()],
         )?;
 
         Ok(())
@@ -531,7 +533,7 @@ ON CONFLICT(path) DO UPDATE SET play_count = play_count + 1;",
                 game.image.as_ref().map(|p| p.display().to_string()),
                 game.core,
                 game.rating,
-                game.release_date,
+                game.release_date.map(SqlDate),
                 if game.favorite { 1 } else { 0 }
             ],
         )?;
@@ -713,17 +715,36 @@ ON CONFLICT(path) DO UPDATE SET play_count = play_count + 1;",
     }
 }
 
+/// A calendar date stored as "YYYY-MM-DD" text.
+struct SqlDate(Date);
+
+impl ToSql for SqlDate {
+    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
+        Ok(ToSqlOutput::from(self.0.to_string()))
+    }
+}
+
+impl FromSql for SqlDate {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        value
+            .as_str()?
+            .parse()
+            .map(SqlDate)
+            .map_err(FromSqlError::other)
+    }
+}
+
 fn map_game(row: &Row<'_>) -> rusqlite::Result<Game> {
     Ok(Game {
         name: row.get(0)?,
         path: PathBuf::from(row.get::<_, String>(1)?),
         image: row.get::<_, Option<String>>(2)?.map(PathBuf::from),
         play_count: row.get(3)?,
-        play_time: Duration::seconds(row.get(4)?),
+        play_time: SignedDuration::from_secs(row.get(4)?),
         last_played: row.get(5)?,
         core: row.get(6)?,
         rating: row.get(7)?,
-        release_date: row.get(8)?,
+        release_date: row.get::<_, Option<SqlDate>>(8)?.map(|d| d.0),
         developer: row.get(9)?,
         publisher: row.get(10)?,
         genres: serde_json::from_str(&row.get::<_, String>(11)?).unwrap(),
@@ -776,7 +797,7 @@ mod tests {
 
         database.increment_play_count(&games[1]).unwrap();
         database
-            .add_play_time(games[1].path.as_path(), Duration::seconds(1))
+            .add_play_time(games[1].path.as_path(), SignedDuration::from_secs(1))
             .unwrap();
         let most_played = database.select_most_played(2).unwrap();
         assert_eq!(most_played.len(), 1);
@@ -784,7 +805,7 @@ mod tests {
 
         database.increment_play_count(&games[0]).unwrap();
         database
-            .add_play_time(games[0].path.as_path(), Duration::seconds(2))
+            .add_play_time(games[0].path.as_path(), SignedDuration::from_secs(2))
             .unwrap();
         let most_played = database.select_most_played(2).unwrap();
         assert_eq!(most_played.len(), 2);
@@ -908,7 +929,7 @@ mod tests {
                 image: Some(PathBuf::from("test_directory/Imgs/Game One.png")),
                 core: None,
                 rating: None,
-                release_date: Some(NaiveDate::from_ymd_opt(2023, 1, 1).unwrap()),
+                release_date: Some(jiff::civil::date(2023, 1, 1)),
                 developer: None,
                 publisher: None,
                 genres: Vec::new(),
@@ -920,7 +941,7 @@ mod tests {
                 image: Some(PathBuf::from("test_directory/Imgs/Game Two.png")),
                 core: None,
                 rating: None,
-                release_date: Some(NaiveDate::from_ymd_opt(2024, 1, 1).unwrap()),
+                release_date: Some(jiff::civil::date(2024, 1, 1)),
                 developer: None,
                 publisher: None,
                 genres: Vec::new(),
@@ -942,7 +963,7 @@ mod tests {
                 image: Some(PathBuf::from("test_directory/Imgs/Game Two.png")),
                 core: None,
                 rating: None,
-                release_date: Some(NaiveDate::from_ymd_opt(2022, 1, 1).unwrap()),
+                release_date: Some(jiff::civil::date(2022, 1, 1)),
                 developer: None,
                 publisher: None,
                 genres: Vec::new(),

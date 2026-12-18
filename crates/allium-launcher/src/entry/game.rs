@@ -6,9 +6,9 @@ use std::{
 };
 
 use anyhow::Result;
-use chrono::NaiveDate;
 use common::constants::ALLIUM_GAMES_DIR;
 use common::database::{Game as DbGame, NewGame};
+use jiff::civil::Date;
 use log::info;
 use serde::{Deserialize, Serialize};
 
@@ -34,7 +34,7 @@ pub struct Game {
     /// Rating from 0 to 10, used to sort.
     pub rating: Option<u8>,
     /// Release date of the game, used to sort.
-    pub release_date: Option<NaiveDate>,
+    pub release_date: Option<Date>,
     /// Developer of the game.
     pub developer: Option<String>,
     /// Publisher of the game.

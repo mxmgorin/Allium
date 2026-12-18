@@ -3,7 +3,6 @@ use std::env;
 
 use anyhow::Result;
 use async_trait::async_trait;
-use chrono::Local;
 use common::command::Command;
 use common::constants::ALLIUM_TIMEZONE;
 
@@ -163,7 +162,7 @@ impl Clock {
             vec![
                 Box::new(DateTime::new(
                     Point::zero(),
-                    Local::now().naive_local(),
+                    jiff::ZonedDateTime::now().datetime(),
                     Alignment::Right,
                 )),
                 Box::new(Select::new(
@@ -238,7 +237,7 @@ impl View for Clock {
                     match i {
                         0 => {
                             let datetime = val.as_datetime().unwrap();
-                            let datetime = datetime.format("%Y-%m-%d %H:%M:%S").to_string();
+                            let datetime = datetime.strftime("%Y-%m-%d %H:%M:%S").to_string();
                             tokio::process::Command::new("date")
                                 .args(["--set", &datetime])
                                 .spawn()?
@@ -253,11 +252,13 @@ impl View for Clock {
                                 .write_all(timezone.as_bytes())
                                 .await?;
                             unsafe { env::set_var("TZ", timezone) };
+                            // jiff caches the system time zone, so a new `TZ` needs a reset
+                            jiff::tz::reset_system_time_zone_cache();
                             self.list.set_right(
                                 0,
                                 Box::new(DateTime::new(
                                     Point::zero(),
-                                    Local::now().naive_local(),
+                                    jiff::ZonedDateTime::now().datetime(),
                                     Alignment::Right,
                                 )),
                             );

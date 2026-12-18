@@ -7,7 +7,6 @@ use std::time::Instant;
 
 use allium_menu::{AlliumMenu, RetroArchInfo};
 use anyhow::Result;
-use chrono::{DateTime, Duration, Utc};
 use common::battery::Battery;
 use common::constants::{
     ALLIUM_GAME_INFO, ALLIUM_LAUNCHER, ALLIUM_SD_ROOT, ALLIUM_VERSION, ALLIUMD_STATE,
@@ -21,6 +20,7 @@ use common::retroarch::RetroArchCommand;
 use common::stylesheet::Stylesheet;
 use common::wifi::WiFiSettings;
 use enum_map::EnumMap;
+use jiff::{SignedDuration, Timestamp};
 use log::{debug, error, info, trace, warn};
 use serde::{Deserialize, Serialize};
 use tokio::process::{Child, Command};
@@ -39,8 +39,8 @@ use {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AlliumDState {
-    #[serde(default = "Utc::now")]
-    time: DateTime<Utc>,
+    #[serde(default = "Timestamp::now")]
+    time: Timestamp,
     volume: i32,
     brightness: u8,
 }
@@ -103,7 +103,7 @@ pub struct AlliumD<P: Platform> {
 impl AlliumDState {
     pub fn new() -> Self {
         Self {
-            time: Utc::now(),
+            time: Timestamp::now(),
             volume: 20,
             brightness: 50,
         }
@@ -115,21 +115,21 @@ impl AlliumDState {
             if let Ok(json) = fs::read_to_string(ALLIUMD_STATE.as_path())
                 && let Ok(this) = serde_json::from_str::<AlliumDState>(&json)
             {
-                if Utc::now() < this.time {
+                if Timestamp::now() < this.time {
                     info!(
                         "RTC is not working, advancing time to {}",
-                        this.time.format("%F %T")
+                        this.time.strftime("%F %T")
                     );
                     let mut date = std::process::Command::new("date")
                         .arg("--utc")
                         .arg("--set")
-                        .arg(this.time.format("%F %T").to_string())
+                        .arg(this.time.strftime("%F %T").to_string())
                         .spawn()?;
                     date.wait()?;
                     let mut hwclock = std::process::Command::new("/sbin/hwclock")
                         .arg("--systohc")
                         .arg("--utc")
-                        .arg(this.time.format("%F %T").to_string())
+                        .arg(this.time.strftime("%F %T").to_string())
                         .spawn()?;
                     hwclock.wait()?;
                 }
@@ -161,7 +161,7 @@ async fn spawn_main() -> Result<Child> {
     return Ok(match GameInfo::load()? {
         Some(mut game_info) => {
             debug!("found game info, resuming game");
-            game_info.start_time = Utc::now();
+            game_info.start_time = Timestamp::now();
             game_info.save()?;
             game_info.command().into()
         }
@@ -420,7 +420,7 @@ impl AlliumD<DefaultPlatform> {
                     };
                     let file_name = format!(
                         "{}-{}.png",
-                        chrono::Local::now().format("%Y-%m-%d_%H-%M-%S"),
+                        jiff::ZonedDateTime::now().strftime("%Y-%m-%d_%H-%M-%S"),
                         name,
                     );
                     Command::new("screenshot")
@@ -590,7 +590,7 @@ impl AlliumD<DefaultPlatform> {
         debug!("terminating, saving state");
 
         self.hide_osd();
-        self.state.time = Utc::now();
+        self.state.time = Timestamp::now();
         self.state.save()?;
 
         if self.is_ingame() {
@@ -627,7 +627,7 @@ impl AlliumD<DefaultPlatform> {
         let duration = game_info.play_time();
 
         // As a sanity check, don't add play time if the game was played for more than 24 hours
-        if duration > Duration::hours(24) {
+        if duration > SignedDuration::from_hours(24) {
             warn!("play time is too long, not adding to database");
             return Ok(());
         }
@@ -636,13 +636,13 @@ impl AlliumD<DefaultPlatform> {
         database.add_play_time(game_info.path.as_path(), duration)?;
 
         // Record game session
-        let start_time = game_info.start_time.timestamp();
-        let end_time = Utc::now().timestamp();
+        let start_time = game_info.start_time.as_second();
+        let end_time = Timestamp::now().as_second();
         database.insert_game_session(
             game_info.path.as_path(),
             start_time,
             end_time,
-            duration.num_seconds(),
+            duration.as_secs(),
         )?;
 
         Ok(())

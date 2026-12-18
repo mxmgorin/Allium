@@ -13,7 +13,7 @@ console = ["console-subscriber"]
 
 [dependencies]
 anyhow.workspace = true
-chrono.workspace = true
+jiff.workspace = true
 console-subscriber = { workspace = true, optional = true }
 enum-map.workspace = true
 lazy_static.workspace = true

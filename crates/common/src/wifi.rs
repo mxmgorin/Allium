@@ -454,7 +454,7 @@ pub fn ntp_sync() -> Result<()> {
         // Reset start time if time changed
         match crate::game_info::GameInfo::load() {
             Ok(Some(mut game_info)) => {
-                game_info.start_time = chrono::Utc::now();
+                game_info.start_time = jiff::Timestamp::now();
                 game_info
                     .save()
                     .map_err(|e| {

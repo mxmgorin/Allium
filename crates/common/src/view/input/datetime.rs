@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 
 use anyhow::Result;
 use async_trait::async_trait;
-use chrono::{Days, Duration, Months, NaiveDateTime};
+use jiff::ToSpan;
 use log::trace;
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc::Sender;
@@ -18,7 +18,7 @@ use crate::view::{Command, View};
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DateTime {
     point: Point,
-    value: NaiveDateTime,
+    value: jiff::civil::DateTime,
     alignment: Alignment,
     dirty: bool,
     #[serde(skip)]
@@ -29,11 +29,11 @@ pub struct DateTime {
 #[derive(Debug, Clone)]
 struct EditState {
     selected: usize,
-    value: NaiveDateTime,
+    value: jiff::civil::DateTime,
 }
 
 impl DateTime {
-    pub fn new(point: Point, value: NaiveDateTime, alignment: Alignment) -> Self {
+    pub fn new(point: Point, value: jiff::civil::DateTime, alignment: Alignment) -> Self {
         Self {
             point,
             value,
@@ -44,12 +44,12 @@ impl DateTime {
         }
     }
 
-    pub fn set_value(&mut self, value: NaiveDateTime) {
+    pub fn set_value(&mut self, value: jiff::civil::DateTime) {
         self.value = value;
         self.dirty = true;
     }
 
-    pub fn value(&self) -> NaiveDateTime {
+    pub fn value(&self) -> jiff::civil::DateTime {
         self.value
     }
 }
@@ -105,12 +105,12 @@ impl View for DateTime {
             .draw_background()
             .build();
 
-        let year = datetime.format("%Y").to_string();
-        let month = datetime.format("%m").to_string();
-        let day = datetime.format("%d").to_string();
-        let hour = datetime.format("%H").to_string();
-        let minute = datetime.format("%M").to_string();
-        let second = datetime.format("%S").to_string();
+        let year = datetime.strftime("%Y").to_string();
+        let month = datetime.strftime("%m").to_string();
+        let day = datetime.strftime("%d").to_string();
+        let hour = datetime.strftime("%H").to_string();
+        let minute = datetime.strftime("%M").to_string();
+        let second = datetime.strftime("%S").to_string();
         let fields = [
             &year, "-", &month, "-", &day, " ", &hour, ":", &minute, ":", &second,
         ];
@@ -162,30 +162,12 @@ impl View for DateTime {
             match event {
                 KeyEvent::Pressed(Key::Up) | KeyEvent::Autorepeat(Key::Up) => {
                     state.value = match state.selected {
-                        0 => state
-                            .value
-                            .checked_add_months(Months::new(12))
-                            .unwrap_or(state.value),
-                        2 => state
-                            .value
-                            .checked_add_months(Months::new(1))
-                            .unwrap_or(state.value),
-                        4 => state
-                            .value
-                            .checked_add_days(Days::new(1))
-                            .unwrap_or(state.value),
-                        6 => state
-                            .value
-                            .checked_add_signed(Duration::hours(1))
-                            .unwrap_or(state.value),
-                        8 => state
-                            .value
-                            .checked_add_signed(Duration::minutes(1))
-                            .unwrap_or(state.value),
-                        10 => state
-                            .value
-                            .checked_add_signed(Duration::seconds(1))
-                            .unwrap_or(state.value),
+                        0 => state.value.checked_add(1.year()).unwrap_or(state.value),
+                        2 => state.value.checked_add(1.month()).unwrap_or(state.value),
+                        4 => state.value.checked_add(1.day()).unwrap_or(state.value),
+                        6 => state.value.checked_add(1.hour()).unwrap_or(state.value),
+                        8 => state.value.checked_add(1.minute()).unwrap_or(state.value),
+                        10 => state.value.checked_add(1.second()).unwrap_or(state.value),
                         _ => unreachable!(),
                     };
                     self.dirty = true;
@@ -193,30 +175,12 @@ impl View for DateTime {
                 }
                 KeyEvent::Pressed(Key::Down) | KeyEvent::Autorepeat(Key::Down) => {
                     state.value = match state.selected {
-                        0 => state
-                            .value
-                            .checked_sub_months(Months::new(12))
-                            .unwrap_or(state.value),
-                        2 => state
-                            .value
-                            .checked_sub_months(Months::new(1))
-                            .unwrap_or(state.value),
-                        4 => state
-                            .value
-                            .checked_sub_days(Days::new(1))
-                            .unwrap_or(state.value),
-                        6 => state
-                            .value
-                            .checked_sub_signed(Duration::hours(1))
-                            .unwrap_or(state.value),
-                        8 => state
-                            .value
-                            .checked_sub_signed(Duration::minutes(1))
-                            .unwrap_or(state.value),
-                        10 => state
-                            .value
-                            .checked_sub_signed(Duration::seconds(1))
-                            .unwrap_or(state.value),
+                        0 => state.value.checked_sub(1.year()).unwrap_or(state.value),
+                        2 => state.value.checked_sub(1.month()).unwrap_or(state.value),
+                        4 => state.value.checked_sub(1.day()).unwrap_or(state.value),
+                        6 => state.value.checked_sub(1.hour()).unwrap_or(state.value),
+                        8 => state.value.checked_sub(1.minute()).unwrap_or(state.value),
+                        10 => state.value.checked_sub(1.second()).unwrap_or(state.value),
                         _ => unreachable!(),
                     };
                     self.dirty = true;
@@ -289,7 +253,7 @@ impl View for DateTime {
             .build();
 
         // Measure the full datetime string to calculate bounding box
-        let datetime_str = self.value.format("%Y-%m-%d %H:%M:%S").to_string();
+        let datetime_str = self.value.strftime("%Y-%m-%d %H:%M:%S").to_string();
         let full_size = text_style.measure(&datetime_str);
 
         Rect::new(

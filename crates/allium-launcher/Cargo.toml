@@ -16,7 +16,7 @@ debug-ui-redraw = [] # Show only redraws
 [dependencies]
 anyhow.workspace = true
 async-trait.workspace = true
-chrono = { workspace = true, features = ["serde"] }
+jiff = { workspace = true, features = ["serde"] }
 tiny-skia.workspace = true
 enum-map.workspace = true
 image = { workspace = true, features = ["gif", "jpeg", "png"] }

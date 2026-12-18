@@ -19,7 +19,7 @@ debug-ui = []
 anyhow.workspace = true
 async-trait.workspace = true
 bytemuck = { workspace = true, features = ["derive"] }
-chrono = { workspace = true, features = ["serde"] }
+jiff = { workspace = true, features = ["serde"] }
 tiny-skia.workspace = true
 enum-map.workspace = true
 fast_image_resize.workspace = true
@@ -31,7 +31,7 @@ lazy_static.workspace = true
 memmap2.workspace = true
 log = { workspace = true, features = ["release_max_level_info"] }
 nix = { workspace = true, features = ["ioctl"] }
-rusqlite = { workspace = true, features = ["bundled", "chrono"] }
+rusqlite = { workspace = true, features = ["bundled"] }
 rusqlite_migration.workspace = true
 rusttype.workspace = true
 serde = { workspace = true, features = ["derive"] }

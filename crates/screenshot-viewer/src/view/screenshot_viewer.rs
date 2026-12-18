@@ -298,10 +298,10 @@ fn format_filename(path: &Path) -> String {
         return name;
     };
 
-    let Ok(date) = chrono::NaiveDateTime::parse_from_str(date.trim(), "%Y-%m-%d_%H-%M-%S") else {
+    let Ok(date) = jiff::civil::DateTime::strptime("%Y-%m-%d_%H-%M-%S", date.trim()) else {
         return name;
     };
-    let date = date.format("%-d %b %Y %H:%M");
+    let date = date.strftime("%-d %b %Y %H:%M");
 
     format!("{} - {}", app.trim(), date)
 }

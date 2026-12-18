@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use chrono::NaiveDateTime;
+use jiff::civil::DateTime;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -26,9 +26,9 @@ pub struct Game {
     #[serde(
         default,
         rename = "releasedate",
-        deserialize_with = "optional_naivedatetime_deserializer"
+        deserialize_with = "optional_datetime_deserializer"
     )]
-    pub release_date: Option<NaiveDateTime>,
+    pub release_date: Option<DateTime>,
     pub developer: Option<String>,
     pub publisher: Option<String>,
     #[serde(default, rename = "genre", deserialize_with = "genre_deserializer")]
@@ -73,18 +73,16 @@ where
     Ok(s.parse::<f32>().map(|rating| (rating * 10.0) as u8).ok())
 }
 
-fn optional_naivedatetime_deserializer<'de, D>(d: D) -> Result<Option<NaiveDateTime>, D::Error>
+fn optional_datetime_deserializer<'de, D>(d: D) -> Result<Option<DateTime>, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
     let s = String::deserialize(d)?;
-    Ok(NaiveDateTime::parse_from_str(&s, "%Y%m%dT%H%M%S").ok())
+    Ok(DateTime::strptime("%Y%m%dT%H%M%S", &s).ok())
 }
 
 #[cfg(test)]
 mod tests {
-    use chrono::NaiveDate;
-
     use super::*;
 
     #[test]
@@ -129,12 +127,7 @@ mod tests {
         assert_eq!(game_list.games[0].rating, Some(9));
         assert_eq!(
             game_list.games[0].release_date,
-            Some(
-                NaiveDate::from_ymd_opt(2003, 6, 23)
-                    .unwrap()
-                    .and_hms_opt(1, 2, 3)
-                    .unwrap()
-            )
+            Some(jiff::civil::date(2003, 6, 23).at(1, 2, 3, 0))
         );
 
         assert_eq!(game_list.games[1].name, "Game Two");

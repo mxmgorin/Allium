@@ -3,7 +3,6 @@ use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use async_trait::async_trait;
-use chrono::Local;
 
 use tokio::sync::mpsc::Sender;
 
@@ -87,5 +86,5 @@ impl View for Clock {
 }
 
 fn text() -> String {
-    format!("{}", Local::now().format("%H:%M"))
+    jiff::ZonedDateTime::now().strftime("%H:%M").to_string()
 }

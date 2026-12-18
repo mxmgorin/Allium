@@ -3,7 +3,6 @@ use std::collections::{BTreeMap, HashMap, VecDeque};
 
 use anyhow::Result;
 use async_trait::async_trait;
-use chrono::{DateTime, Local, TimeZone, Utc};
 use common::command::Command;
 use common::constants::RECENT_GAMES_LIMIT;
 use common::database::{Database, Game, GameSession};
@@ -14,6 +13,9 @@ use common::platform::{DefaultPlatform, Key, KeyEvent, Platform};
 use common::resources::Resources;
 use common::stylesheet::Stylesheet;
 use common::view::{ButtonHint, ButtonHints, Label, SettingsList, View};
+use jiff::civil::Date;
+use jiff::tz::TimeZone;
+use jiff::{Timestamp, ZonedDateTime};
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc::Sender;
 
@@ -110,10 +112,10 @@ impl ActivityTracker {
                             let mut map = HashMap::new();
                             map.insert(
                                 "hours_decimal".into(),
-                                format!("{:.1}", (e.play_time.num_minutes() as f32 / 60.0)).into(),
+                                format!("{:.1}", (e.play_time.as_mins() as f32 / 60.0)).into(),
                             );
-                            map.insert("hours".into(), e.play_time.num_hours().into());
-                            map.insert("minutes".into(), (e.play_time.num_minutes() % 60).into());
+                            map.insert("hours".into(), e.play_time.as_hours().into());
+                            map.insert("minutes".into(), (e.play_time.as_mins() % 60).into());
                             locale.ta("activity-tracker-play-time", &map)
                         })
                         .map(|s| {
@@ -142,10 +144,10 @@ impl ActivityTracker {
                             let mut map = HashMap::new();
                             map.insert(
                                 "hours_decimal".into(),
-                                format!("{:.1}", (e.play_time.num_minutes() as f32 / 60.0)).into(),
+                                format!("{:.1}", (e.play_time.as_mins() as f32 / 60.0)).into(),
                             );
-                            map.insert("hours".into(), e.play_time.num_hours().into());
-                            map.insert("minutes".into(), (e.play_time.num_minutes() % 60).into());
+                            map.insert("hours".into(), e.play_time.as_hours().into());
+                            map.insert("minutes".into(), (e.play_time.as_mins() % 60).into());
                             locale.ta("activity-tracker-play-time", &map)
                         })
                         .map(|s| {
@@ -181,16 +183,17 @@ impl ActivityTracker {
 
         // Group sessions by date, then by game name
         // Structure: date -> (game_name -> (total_duration, earliest_start_time))
-        let mut sessions_by_date: BTreeMap<Reverse<DateTime<Local>>, BTreeMap<String, (i64, i64)>> =
+        let mut sessions_by_date: BTreeMap<Reverse<Date>, BTreeMap<String, (i64, i64)>> =
             BTreeMap::new();
 
+        let tz = TimeZone::system();
         for session in &self.sessions {
-            let datetime = Utc.timestamp_opt(session.start_time, 0).unwrap();
-            let local_time: DateTime<Local> = datetime.into();
-            let date = local_time.date_naive().and_hms_opt(0, 0, 0).unwrap();
-            let date_time = Local.from_local_datetime(&date).unwrap();
+            let date = Timestamp::from_second(session.start_time)
+                .expect("session start times are stored from Timestamp::as_second")
+                .to_zoned_datetime(tz.clone())
+                .date();
 
-            let games = sessions_by_date.entry(Reverse(date_time)).or_default();
+            let games = sessions_by_date.entry(Reverse(date)).or_default();
             let entry = games
                 .entry(session.game_name.clone())
                 .or_insert((0, session.start_time));
@@ -199,9 +202,9 @@ impl ActivityTracker {
         }
 
         // Display sessions grouped by date
-        for (Reverse(date_time), games) in sessions_by_date.iter() {
+        for (Reverse(date), games) in sessions_by_date.iter() {
             // Add date header
-            let date_label = self.format_date_header(date_time);
+            let date_label = self.format_date_header(date);
             names.push(format!("─── {} ───", date_label));
             durations.push(Box::new(Label::new(
                 Point::zero(),
@@ -239,16 +242,15 @@ impl ActivityTracker {
         (names, durations)
     }
 
-    fn format_date_header(&self, date: &DateTime<Local>) -> String {
-        let today = Local::now().date_naive();
-        let session_date = date.date_naive();
+    fn format_date_header(&self, date: &Date) -> String {
+        let today = ZonedDateTime::now().date();
 
-        if session_date == today {
+        if *date == today {
             "Today".to_string()
-        } else if session_date == today - chrono::Days::new(1) {
+        } else if today.yesterday().is_ok_and(|yesterday| yesterday == *date) {
             "Yesterday".to_string()
         } else {
-            date.format("%b %d, %Y").to_string()
+            date.strftime("%b %d, %Y").to_string()
         }
     }
 }

@@ -5,7 +5,7 @@ use std::{
 };
 
 use anyhow::Result;
-use chrono::{DateTime, Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 use log::debug;
 use serde::{Deserialize, Serialize};
 
@@ -33,7 +33,7 @@ pub struct GameInfo {
     /// Paths to the guide text files.
     pub guides: Vec<PathBuf>,
     /// Start time. Used to measure playtime.
-    pub start_time: DateTime<Utc>,
+    pub start_time: Timestamp,
 }
 
 impl Default for GameInfo {
@@ -48,7 +48,7 @@ impl Default for GameInfo {
             needs_swap: false,
             image: None,
             guides: Vec::new(),
-            start_time: Utc::now(),
+            start_time: Timestamp::now(),
         }
     }
 }
@@ -78,7 +78,7 @@ impl GameInfo {
             needs_swap,
             image,
             guides,
-            start_time: Utc::now(),
+            start_time: Timestamp::now(),
         }
     }
 
@@ -125,8 +125,8 @@ impl GameInfo {
     }
 
     /// How long the game has been running.
-    pub fn play_time(&self) -> Duration {
-        Utc::now().signed_duration_since(self.start_time)
+    pub fn play_time(&self) -> SignedDuration {
+        Timestamp::now().duration_since(self.start_time)
     }
 
     /// Whether swap should be enabled.

@@ -19,7 +19,7 @@ async-trait.workspace = true
 type-map.workspace = true
 simple_logger = { workspace = true, default-features = false }
 log = { workspace = true, features = ["release_max_level_info"] }
-chrono = { workspace = true }
+jiff = { workspace = true }
 
 [dependencies.common]
 path = "../common"

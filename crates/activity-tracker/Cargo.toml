@@ -24,7 +24,7 @@ type-map.workspace = true
 simple_logger = { workspace = true, default-features = false }
 log = { workspace = true, features = ["release_max_level_info"] }
 image = { workspace = true, features = ["gif", "jpeg", "png"] }
-chrono.workspace = true
+jiff.workspace = true
 
 [dependencies.common]
 path = "../common"

@@ -39,7 +39,7 @@ pub enum Value {
     Int(i32),
     String(String),
     Color(Color),
-    DateTime(chrono::NaiveDateTime),
+    DateTime(jiff::civil::DateTime),
 }
 
 impl Value {
@@ -71,7 +71,7 @@ impl Value {
         }
     }
 
-    pub fn as_datetime(self) -> Option<chrono::NaiveDateTime> {
+    pub fn as_datetime(self) -> Option<jiff::civil::DateTime> {
         match self {
             Value::DateTime(dt) => Some(dt),
             _ => None,
